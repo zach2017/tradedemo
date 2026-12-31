@@ -17,7 +17,9 @@ internal sealed class Options
     public string Root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "NinjaTrader 8");
     public int Port = 7911, NearTicks = 30, PollMs = 500, Timeout = 300, FreshSeconds = 10, LogInterval = 30, MonitorSeconds = 300;
     public decimal Entry, Target, StopLoss;
-    public bool Confirm;
+    public bool Confirm, DirectMode;
+    public string ArmedPlan;
+    public int WaitSeconds = 300;
     public string EntryId { get { return "PROX_" + Id + "_E"; } }
     public string StrategyId { get { return "PROX_" + Id + "_ATM"; } }
     public string Incoming { get { return Path.Combine(Root, "incoming"); } }
@@ -47,6 +49,10 @@ internal sealed class Options
                 case "--start": o.Entry = Price(v, key); break;
                 case "--stop": o.Target = Price(v, key); break;
                 case "--stop-loss": o.StopLoss = Price(v, key); break;
+                case "--mode":
+                    if (v != "atm" && v != "direct") throw new ArgumentException("Use --mode atm or direct.");
+                    o.DirectMode = v == "direct"; break;
+                case "--wait": o.WaitSeconds = Int(v,10,86400,key); break;
                 case "--account-mode": o.Mode = v.ToLowerInvariant(); break;
                 case "--account": o.Account = v; break;
                 case "--instrument": o.Instrument = v.ToUpperInvariant(); break;
@@ -78,8 +84,12 @@ internal sealed class Options
         if (o.Mode == "live" && isSim) throw new ArgumentException("Live account cannot be a simulation/playback name.");
         if (!Regex.IsMatch(o.Instrument, @"\AMNQ (0[1-9]|1[0-2])-\d{2}\z")) throw new ArgumentException("Use the exact MNQ contract, e.g. MNQ 03-27.");
         if (o.EntryType != "stop" && o.EntryType != "limit") throw new ArgumentException("--entry-type must be stop or limit.");
+        if (o.DirectMode && seen.Contains("--atm"))
+            throw new ArgumentException("Remove --atm when using --mode direct.");
+        if (!o.DirectMode && seen.Contains("--wait")) throw new ArgumentException("--wait applies to direct mode only.");
         if (String.IsNullOrEmpty(o.Atm)) o.Atm = "My_MNQ_Bracket";
         if (!Regex.IsMatch(o.Atm, @"\A[A-Za-z0-9_-][A-Za-z0-9_ -]{0,79}\z") || o.Atm.EndsWith(" ")) throw new ArgumentException("Invalid ATM template name.");
+        if (o.DirectMode && o.Mode == "live" && !seen.Contains("--monitor-seconds")) o.MonitorSeconds = 0;
         if (o.Confirm && String.IsNullOrEmpty(o.Id)) throw new ArgumentException("Confirmed submission requires a unique --id.");
         if (String.IsNullOrEmpty(o.Id)) o.Id = "preview_" + Guid.NewGuid().ToString("N").Substring(0, 12);
         if (!Regex.IsMatch(o.Id, @"\A[A-Za-z0-9_-]{1,40}\z") || Regex.IsMatch(o.Id, @"\A(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])\z", RegexOptions.IgnoreCase)) throw new ArgumentException("Invalid --id.");
@@ -104,7 +114,7 @@ internal sealed class Options
         return String.Join(";", new[] {"PLACE", Account, Instrument, Side, "1",
             EntryType == "stop" ? "STOPMARKET" : "LIMIT",
             EntryType == "limit" ? F(Entry) : "", EntryType == "stop" ? F(Entry) : "",
-            "DAY", "", EntryId, Atm, StrategyId});
+            "DAY", "", EntryId, DirectMode ? "" : Atm, DirectMode ? "" : StrategyId});
     }
 }
 
@@ -187,6 +197,7 @@ internal static class OifWriter
 {
     public static void SubmitOnce(Options o, Action verify)
     {
+        if (!o.Confirm || (o.DirectMode && !Direct.Authorized(o))) throw new InvalidOperationException("Order is not armed.");
         if (!Directory.Exists(o.Incoming)) throw new DirectoryNotFoundException(o.Incoming);
         Directory.CreateDirectory(o.Journal);
         // A persistent reservation prevents replay even after NinjaTrader consumes incoming.

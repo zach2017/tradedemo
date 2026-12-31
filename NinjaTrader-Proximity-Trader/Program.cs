@@ -49,6 +49,11 @@ internal sealed class ReaderService : IDisposable
         return q;
     }
     public bool Fresh { get { return lastChange >= 0 && clock.Elapsed.TotalSeconds - lastChange <= options.FreshSeconds; } }
+    public void CheckFlat()
+    {
+        if(client.Connected(0)!=0 || client.MarketPosition(options.Instrument,options.Account)!=0)
+            throw new InvalidOperationException("ATI unavailable or position is not flat. Entry blocked.");
+    }
     public string OrderStatus()
     {
         if (client.Connected(0) != 0) return "ATI disconnected; order state unknown";
@@ -83,9 +88,14 @@ Defaults: --port 7911 --instrument ""MNQ 03-27"" --entry-type stop
 Optional: --root ""C:\Users\YOU\Documents\NinjaTrader 8""
           --id UNIQUE --confirm
 Without --confirm: monitor and preview only; no OIF created.
-With --confirm: requires typing the exact ARM token and a matching local ATM template.
+--mode atm (default) requires a matching local ATM for confirmed submission.
+--mode direct uses Sim101 or explicit --account-mode live --account NAME without ATM.
+Live direct monitoring defaults to unlimited. --wait 300 sets fill timeout.
+After a direct fill, two OCO exits are sent separately from the entry.
+Keep the app running. Ctrl+C during fill wait requests cancellation.
 --monitor-seconds 0 keeps status monitoring until Ctrl+C.
---self-test runs offline rule/format/ATM tests.");
+--self-test runs offline rule/format/ATM tests.
+From CMD: run.bat --examples prints examples; run.bat --usage prints the full guide.");
                 return 0;
             }
             if (args.Length == 1 && args[0] == "--self-test") return SelfTest.Run();
@@ -102,9 +112,10 @@ With --confirm: requires typing the exact ARM token and a matching local ATM tem
         Console.WriteLine("Side: {0} | Entry type: {1} | Entry: {2} | Stop loss: {3} | Target: {4}",
             o.Side, o.EntryType, Options.F(o.Entry), Options.F(o.StopLoss), Options.F(o.Target));
         Console.WriteLine("Near: {0} ticks = {1} points | Approach: {2}", o.NearTicks, Options.F(o.NearTicks * Options.Tick), Rules.Rising(o) ? "from below" : "from above");
-        Console.WriteLine("ATM: " + o.TemplatePath);
+        if (!o.DirectMode) Console.WriteLine("ATM: " + o.TemplatePath);
         Console.WriteLine("OIF: " + o.Destination);
         Console.WriteLine(o.Oif());
+        if (o.DirectMode) Console.WriteLine("DIRECT " + o.Account + " | Only after a confirmed fill inside bracket:\n" + Direct.Exits(o));
         Console.WriteLine("Log: " + o.LogPath);
         if (!Directory.Exists(o.Root)) throw new DirectoryNotFoundException("NinjaTrader user data root is missing: " + o.Root);
         if (o.Confirm)
@@ -112,14 +123,28 @@ With --confirm: requires typing the exact ARM token and a matching local ATM tem
             if (!Directory.Exists(o.Incoming)) throw new DirectoryNotFoundException(o.Incoming);
             if (File.Exists(o.Reservation) || File.Exists(o.Destination) || File.Exists(Path.Combine(o.Root, "outgoing", o.EntryId + ".txt")))
                 throw new IOException("Trade ID already reserved or used. Check NinjaTrader; do not replay a trade.");
+            if (o.DirectMode)
+            {
+                Direct.Check(o);
+                Console.WriteLine("Keep app running. Account " + o.Account + " can be unprotected until both exits are accepted. Ctrl+C while awaiting fill requests cancellation.");
+            }
+            else
+            {
             hash = AtmValidator.Check(o);
             Console.WriteLine("ATM file matches the requested one-lot Price-mode bracket. NinjaTrader runtime acceptance is not verified.");
             Console.WriteLine("WARNING: on trigger this will submit a real order if account is live. Entry may remain working after this app exits. Verify the account, contract, native ATM, and actual protective orders in NinjaTrader.");
+            }
             string token = (o.Mode == "live" ? "LIVE ARM " + o.Account + " " : "ARM ") + o.Id;
+            if(o.DirectMode && o.Mode=="live")
+            {
+                if(Console.IsInputRedirected) throw new InvalidOperationException("Live direct arming requires an interactive console.");
+                Console.WriteLine("REAL MONEY: Verify account, expiry, flat position, no conflicting orders and both exit prices. Missing updates or rejected exits can leave the position open.");
+            }
             Console.Write("Type exactly " + token + " to arm: ");
             if (Console.ReadLine() != token) { Console.WriteLine("Not armed. No OIF created."); return 2; }
+            if(o.DirectMode) o.ArmedPlan=Direct.Plan(o);
         }
-        else
+        else if (!o.DirectMode)
         {
             try { AtmValidator.Check(o); Console.WriteLine("ATM XML check passed."); }
             catch (Exception ex) { Console.WriteLine("PREVIEW: ATM not verified (" + ex.Message + "). Confirmed mode will require a matching template."); }
@@ -164,14 +189,32 @@ With --confirm: requires typing the exact ARM token and a matching local ATM tem
                             OifWriter.SubmitOnce(o, () =>
                             {
                                 if (cancel.IsSet || timer.Elapsed.TotalSeconds >= o.Timeout) throw new OperationCanceledException();
-                                if (AtmValidator.Check(o) != hash) throw new InvalidDataException("ATM changed after arming.");
+                                if (o.DirectMode)
+                                {
+                                    if(!Direct.Authorized(o)) throw new InvalidOperationException("Plan changed after confirmation.");
+                                    Direct.Check(o);
+                                    if(o.Mode=="live") reader.CheckFlat();
+                                }
+                                else if (AtmValidator.Check(o) != hash) throw new InvalidDataException("ATM changed after arming.");
                                 if (Rules.Classify(o, reader.Read(), reader.Fresh) != Zone.Near) throw new InvalidOperationException("Quote left the eligible zone before dispatch; reservation retained.");
                                 if (cancel.IsSet || timer.Elapsed.TotalSeconds >= o.Timeout) throw new OperationCanceledException();
                             });
                             submitted = true;
+                            if (o.DirectMode)
+                            {
+                                Action<string> report = message => {
+                                    try { Console.WriteLine(message); } catch(IOException) { }
+                                    try { Log(log,message); } catch(IOException) { try { Console.Error.WriteLine("Journal write failed."); } catch(IOException) { } }
+                                };
+                                report("Direct entry OIF moved. Waiting for fill.");
+                                if (!Direct.Manage(o,cancel,report)) return 2;
+                            }
+                            else
+                            {
                             Log(log, "OIF MOVED " + o.Destination);
                             Console.WriteLine("OIF moved to incoming: " + o.Destination);
                             Console.WriteLine("Submission is not acceptance or a fill. No further OIF will be created.");
+                            }
                             Monitor(o, reader, log, cancel);
                             return 0;
                         }
@@ -185,7 +228,7 @@ With --confirm: requires typing the exact ARM token and a matching local ATM tem
             catch (Exception ex)
             {
                 Log(log, "ERROR " + ex.Message + " | OIF moved by this process=" + submitted);
-                if (submitted || File.Exists(o.Reservation)) Console.Error.WriteLine("Check NinjaTrader before proceeding. Reservation is retained; no automatic retry.");
+                if (submitted || File.Exists(o.Reservation)) Console.Error.WriteLine("URGENT: Check Orders, Positions and both exits immediately. Reservation retained. No automatic retry.");
                 throw;
             }
             finally
@@ -210,8 +253,18 @@ With --confirm: requires typing the exact ARM token and a matching local ATM tem
     {
         var timer = Stopwatch.StartNew();
         double next = 0;
+        string lastAlert="";
         while (!cancel.IsSet && (o.MonitorSeconds == 0 || timer.Elapsed.TotalSeconds < o.MonitorSeconds))
         {
+            if (o.DirectMode)
+            {
+                string alert=Direct.Warning(o);
+                if (alert!=lastAlert)
+                {
+                    if(alert.Length>0) { Console.Error.WriteLine(alert); Log(log,alert); }
+                    lastAlert=alert;
+                }
+            }
             if (timer.Elapsed.TotalSeconds >= next)
             {
                 string status;
@@ -221,6 +274,7 @@ With --confirm: requires typing the exact ARM token and a matching local ATM tem
                     status = "Last=" + Display(q.Last) + " | " + o.EntryId + " | " + reader.OrderStatus();
                 }
                 catch (Exception ex) { status = "Read error; order state unknown: " + ex.Message; }
+                if (o.DirectMode) status += " | " + Direct.Status(o);
                 Console.WriteLine("STATUS " + status);
                 Log(log, "STATUS " + status);
                 next = timer.Elapsed.TotalSeconds + o.LogInterval;

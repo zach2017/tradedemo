@@ -1,5 +1,49 @@
 # NinjaTrader MNQ Proximity Trader
 
+## Direct mode without an ATM template
+
+### Live direct mode
+
+Preview first. Replace YOUR_ACCOUNT_NAME with the account Name shown in NinjaTrader. Verify the contract expiry and prices. These sample values came from the earlier example.
+
+    run.bat --mode direct --account-mode live --account "YOUR_ACCOUNT_NAME" --port 7911 --instrument "MNQ 03-27" --side buy --entry-type stop --entry 27750 --stop-loss 27748 --target 27760 --near-ticks 30 --log-interval 30
+
+For real submission append --id live27750a --confirm and type LIVE ARM YOUR_ACCOUNT_NAME live27750a with the same account name. Use an unused ID for each new plan. Keep the console running. The entry and both exits use that account, one contract and DAY duration.
+
+Live direct checks ATI connectivity and the reported position immediately before entry. A nonzero position blocks submission. A zero reading cannot establish account validity, feed freshness or absence of other orders. Verify these in NinjaTrader. Do not run competing orders on the same contract.
+
+The entry is submitted separately from its exits. After an entry fill, the position is unprotected until the stop is accepted. A fill outside or at either exit price causes an alert and no exits. Check Orders and Positions immediately on any alert. Verify both exit orders and OCO behavior with your connection. Keep independent access to the broker. The app has no automatic flatten or restart recovery.
+
+If the entry update is missing or unknown for five seconds, live direct attempts cancellation. It also attempts cancellation at --wait expiry or Ctrl+C during the fill wait. It watches another 30 seconds for a fill or confirmed cancellation. A stale Working update may outlast a disconnection. A late fill can remain unprotected. Never assume cancellation succeeded. After exit submission, monitor duration defaults to unlimited for live direct. Ctrl+C during monitoring leaves orders working.
+
+### Simulation examples
+
+Use Sim101. The examples assume one MNQ 03-27 contract. Verify the expiry in your platform.
+Run build.bat first, then use this preview in CMD.
+
+    run.bat --mode direct --port 7911 --side buy --entry 27750 --stop-loss 27748 --target 27760 --near-ticks 30
+
+To arm this simulated buy stop, use the following command and type ARM sim27750 at the prompt.
+
+    run.bat --mode direct --port 7911 --side buy --entry 27750 --stop-loss 27748 --target 27760 --near-ticks 30 --id sim27750 --confirm
+
+Sell stop preview with illustrative prices
+
+    run.bat --mode direct --side sell --entry 27750 --stop-loss 27752 --target 27740
+
+Use --entry-type limit for a limit entry. In this project --stop means target.
+Use --stop-loss for the protective stop. Direct mode rejects --atm.
+ATM remains the default for all commands that omit --mode.
+
+1. Start with a flat Sim101 position and no conflicting orders. Keep the application running.
+2. The existing quote checks apply. For this buy stop, Last must reach 27742.50 or higher while both Last and Ask remain below 27750. The app waits up to --timeout seconds for proximity (default 300).
+3. The app sends one entry OIF and reads outgoing/PROX_sim27750_E.txt every 100 ms. A Filled update with quantity 1 and an average price strictly inside the bracket triggers a separate OIF with two exits sharing an OCO ID. Verify both in Orders. This leaves an unprotected interval after entry. A missing update, rejected exit, crash or fill outside the bracket can leave the position unprotected. Check Sim101 immediately if any warning appears.
+4. --wait sets the pending entry wait in seconds (10 to 86400, default 300). Timeout or Ctrl+C during that wait requests cancellation and watches 30 seconds for cancellation or a fill. A cancellation request can fail. A qualifying fill during cancellation still triggers exits.
+5. Exit checks run for up to 30 seconds, then regular status monitoring includes entry, stop and target updates. --monitor-seconds 0 keeps it running. Ctrl+C during status monitoring leaves working orders in place. Reconcile uncertain orders manually before starting a new plan. Never reuse an ID.
+
+The sections below describe the default ATM workflow unless explicitly marked direct.
+
+
 Windows CLI + continuous reader loop for NinjaTrader 8. It uses the NinjaTrader
 ATI DLL to read quotes and the OIF file interface to submit at most one entry.
 It is a separate project from your earlier MNQ reader and OIF trader.
@@ -8,6 +52,13 @@ IMPORTANT: Default is PREVIEW (no OIF). Confirmed execution may place a live
 futures order. Test all behavior using Sim101 first. This is not a trading
 recommendation, and it does not guarantee order acceptance, execution, or
 protective order placement.
+
+## Quick usage guide
+
+See [USAGE.md](USAGE.md) for all flags, buy and sell scenarios, example output,
+file paths and troubleshooting. Run `run.bat --examples` for copy-and-paste
+commands or `run.bat --usage` to print the full guide. Both are documentation
+only and work before compilation.
 
 ## 1. Requirements
 
@@ -18,7 +69,7 @@ protective order placement.
   acceptance alone does not prove that quotes are live.
 - .NET SDK and the .NET Framework 4.8 Developer Pack. This application is
   x64 and references the NinjaTrader.Client.dll installed by NinjaTrader.
-- A native local ATM template for confirmed trading. See below.
+- A native local ATM template for confirmed ATM trading. See below.
 
 Check your previously observed port from CMD:
 

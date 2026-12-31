@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Text;
 using System.Xml.Linq;
 
@@ -23,6 +24,29 @@ internal static class SelfTest
     }
     public static int Run()
     {
+        var args = new[] {"--mode","direct","--side","buy","--entry","27750","--target","27760","--stop-loss","27748","--id","demo"};
+        var d = Options.Parse(args);
+        Check(d.Oif()=="PLACE;Sim101;MNQ 03-27;BUY;1;STOPMARKET;;27750.00;DAY;;PROX_demo_E;;","direct entry");
+        Check(Direct.Exits(d)=="PLACE;Sim101;MNQ 03-27;SELL;1;STOPMARKET;;27748.00;DAY;PROX_demo_OCO;PROX_demo_S;;\r\nPLACE;Sim101;MNQ 03-27;SELL;1;LIMIT;27760.00;;DAY;PROX_demo_OCO;PROX_demo_T;;","linked exits");
+        Check(Direct.Decision(d,"Working;0;0")=="wait" && Direct.Decision(d,"Filled;1;27750.25")=="exits","fill gating");
+        Check(Direct.Decision(d,"Filled;1;27760")=="unsafe" && Direct.Decision(d,"Cancelled;0;0")=="closed","unsafe or cancelled");
+        var liveArgs=args.Concat(new[]{"--account-mode","live","--account","Example123","--confirm"}).ToArray();
+        var live=Options.Parse(liveArgs);
+        Check(!Direct.Authorized(live),"unarmed live direct blocked");
+        live.ArmedPlan=Direct.Plan(live);
+        Check(Direct.Authorized(live) && live.MonitorSeconds==0,"armed direct plan");
+        Check(live.Oif().Split(';')[1]=="Example123" && Direct.Exits(live).Split('\n').All(line=>line.Split(';').Length==13 && line.Split(';')[1]=="Example123"),"consistent account across three orders");
+        var liveSell=Options.Parse(new[]{"--mode","direct","--account-mode","live","--account","Example123","--side","sell","--entry","27750","--stop-loss","27752","--target","27740"});
+        Check(!liveSell.Confirm && Direct.Exits(liveSell).Split('\n').All(line=>line.StartsWith("PLACE;Example123;MNQ 03-27;BUY;1;")),"sell preview and exit routing");
+        Check(Direct.Decision(live,"Filled;1;27748")=="unsafe" && Direct.Decision(live,"Filled;0;27750")=="unsafe","invalid live fills blocked");
+        live.Account="Changed";
+        Check(!Direct.Authorized(live),"changed account blocked");
+        Reject(()=>Options.Parse(args.Concat(new[]{"--account-mode","live"}).ToArray()),"missing account");
+        Reject(()=>Options.Parse(args.Concat(new[]{"--account-mode","live","--account","Sim101"}).ToArray()),"simulation account in live mode");
+        Reject(()=>Options.Parse(args.Concat(new[]{"--atm","Test"}).ToArray()),"no direct ATM");
+        Reject(()=>Options.Parse(args.Concat(new[]{"--account-mode","live","--account","Example;bad"}).ToArray()),"account delimiter rejected");
+        args[3]="sell"; args[7]="27740"; args[9]="27752";
+        Check(Direct.Exits(Options.Parse(args)).Contains(";BUY;1;LIMIT;27740.00;"),"short exits");
         var buy = Opt("buy", "stop");
         var sell = Opt("sell", "stop");
         Check(Rules.Classify(buy, Q(26592.50m), true) == Zone.Near, "buy stop at exactly 30 ticks");
