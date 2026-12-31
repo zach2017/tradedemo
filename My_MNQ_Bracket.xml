@@ -1,0 +1,113 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<!--
+Draft local ATM template for simulation validation; not verified by NinjaTrader.
+Price mode is intended to use absolute prices. Verify in the ATM editor before use.
+Derived from public MIT-licensed example:
+https://github.com/42U/socket-trader/blob/main/strategy/NQ_Med.xml
+Template schema may differ between NinjaTrader versions.
+
+MIT License
+
+Copyright (c) 2026 VoidOrigin
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+-->
+<NinjaTrader>
+  <AtmStrategy xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+    <IsVisible>true</IsVisible>
+    <calculate2>OnBarClose</calculate2>
+    <AreLinesConfigurable>true</AreLinesConfigurable>
+    <ArePlotsConfigurable>true</ArePlotsConfigurable>
+    <BarsToLoad>0</BarsToLoad>
+    <Calculate>OnBarClose</Calculate>
+    <Displacement>0</Displacement>
+    <DisplayInDataBox>true</DisplayInDataBox>
+    <From>2099-12-01T00:00:00</From>
+    <IsAutoScale>true</IsAutoScale>
+    <Lines />
+    <MaximumBarsLookBack>TwoHundredFiftySix</MaximumBarsLookBack>
+    <Name>AtmStrategy</Name>
+    <Panel>0</Panel>
+    <Plots />
+    <ScaleJustification>Right</ScaleJustification>
+    <ShowTransparentPlotsInDataBox>false</ShowTransparentPlotsInDataBox>
+    <To>1800-01-01T00:00:00</To>
+    <IsDataSeriesRequired>false</IsDataSeriesRequired>
+    <IsOverlay>false</IsOverlay>
+    <SelectedValueSeries>0</SelectedValueSeries>
+    <Gtd>1800-01-01T00:00:00</Gtd>
+    <Template>My_MNQ_Bracket</Template>
+    <TimeInForce>Day</TimeInForce>
+    <BarsRequiredToTrade>0</BarsRequiredToTrade>
+    <Category>Atm</Category>
+    <ConnectionLossHandling>KeepRunning</ConnectionLossHandling>
+    <DaysToLoad>1</DaysToLoad>
+    <DefaultQuantity>1</DefaultQuantity>
+    <DisconnectDelaySeconds>0</DisconnectDelaySeconds>
+    <EntriesPerDirection>1</EntriesPerDirection>
+    <EntryHandling>AllEntries</EntryHandling>
+    <ExitOnSessionCloseSeconds>0</ExitOnSessionCloseSeconds>
+    <IncludeCommission>false</IncludeCommission>
+    <IsAggregated>false</IsAggregated>
+    <IsExitOnSessionCloseStrategy>false</IsExitOnSessionCloseStrategy>
+    <IsFillLimitOnTouch>false</IsFillLimitOnTouch>
+    <IsOptimizeDataSeries>false</IsOptimizeDataSeries>
+    <IsStableSession>false</IsStableSession>
+    <IsTickReplay>false</IsTickReplay>
+    <IsTradingHoursBreakLineVisible>false</IsTradingHoursBreakLineVisible>
+    <IsWaitUntilFlat>false</IsWaitUntilFlat>
+    <NumberRestartAttempts>0</NumberRestartAttempts>
+    <OptimizationPeriod>10</OptimizationPeriod>
+    <OrderFillResolution>High</OrderFillResolution>
+    <OrderFillResolutionType>Tick</OrderFillResolutionType>
+    <OrderFillResolutionValue>1</OrderFillResolutionValue>
+    <RestartsWithinMinutes>0</RestartsWithinMinutes>
+    <SetOrderQuantity>Strategy</SetOrderQuantity>
+    <Slippage>0</Slippage>
+    <StartBehavior>AdoptAccountPosition</StartBehavior>
+    <StopTargetHandling>PerEntryExecution</StopTargetHandling>
+    <SupportsOptimizationGraph>false</SupportsOptimizationGraph>
+    <TestPeriod>28</TestPeriod>
+    <TradingHoursSerializable />
+    <Brackets>
+      <Bracket>
+        <Quantity>1</Quantity>
+        <StopLoss>26599</StopLoss>
+        <Target>27700</Target>
+      </Bracket>
+    </Brackets>
+    <CalculationMode>Price</CalculationMode>
+    <ChaseLimit>0</ChaseLimit>
+    <EntryQuantity>1</EntryQuantity>
+    <InitialTickSize>0</InitialTickSize>
+    <IsChase>false</IsChase>
+    <IsChaseIfTouched>false</IsChaseIfTouched>
+    <IsTargetChase>false</IsTargetChase>
+    <ReverseAtStop>false</ReverseAtStop>
+    <ReverseAtTarget>false</ReverseAtTarget>
+    <UseMitForProfit>false</UseMitForProfit>
+    <UseStopLimitForStopLossOrders>false</UseStopLimitForStopLossOrders>
+    <AtmSelector>11fa79d97def4078887a1348866379ce</AtmSelector>
+    <OnBehalfOf />
+    <ReverseAtStopStrategyId>-1</ReverseAtStopStrategyId>
+    <ReverseAtTargetStrategyId>-1</ReverseAtTargetStrategyId>
+    <ShadowStrategyStrategyId>-1</ShadowStrategyStrategyId>
+    <ShadowTemplate />
+  </AtmStrategy>
+</NinjaTrader>
