@@ -3,3 +3,7 @@ bin\Release\net48\MnqReader.exe --host 127.0.0.1 --port 7911 --instrument "MNQ 0
 run.bat --mode direct --side buy --entry-type stop --entry 27700 --stop 27699 --target 28800 --id trade001 --submit
 
 run.bat --account-mode live --account "1102684" --mode atm --atm "My_MNQ_Bracket" --side buy --entry-type stop --entry 26600 --stop 26599 --target 27700 --id live001 --log-interval 30 --ati-port 7911
+
+run.bat --port 7911 --side buy --start 2660 --stop 26699 --stop-loss 26599 --near-ticks 30 --account-mode live --account "1102684" --atm "My_MNQ_Bracket" --id live002 --log-interval 30 --confirm
+
+run.bat --port 7911 --side buy --start 27750 --stop 27760 --stop-loss 27749 --near-ticks 90 --account-mode live --account "1102684" --atm "My_MNQ_Bracket" --id live002 --log-interval 30 --confirm
